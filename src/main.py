@@ -4,7 +4,7 @@ import argparse
 
 from pathlib import Path
 
-from src.crawl import crawl
+from src.crawl import crawl, crawl_next
 from src.extract import extract_page
 from src.fetcher import Fetcher
 from src.md import html_to_markdown
@@ -20,8 +20,26 @@ def main() -> int:
         default=None,
         help="Optional path to write the fetched page HTML as Markdown (single-page mode only)",
     )
-    p.add_argument("--max-pages", type=int, default=10, help="Max pages to crawl")
+    p.add_argument(
+        "--md-dir",
+        default=None,
+        help="Optional directory to write Markdown per page (crawl modes). Files are named 0001.md, 0002.md, ...",
+    )
+    p.add_argument(
+        "--max-pages",
+        "--limit-pages",
+        "-n",
+        dest="max_pages",
+        type=int,
+        default=10,
+        help="Max pages to extract (crawl modes). Alias: --limit-pages, -n",
+    )
     p.add_argument("--no-crawl", action="store_true", help="Only scrape the single URL")
+    p.add_argument(
+        "--follow-next",
+        action="store_true",
+        help="Crawl only the pagination chain by following the detected 'Next' link",
+    )
     p.add_argument("--delay", type=float, default=0.0, help="Delay between requests (seconds)")
     p.add_argument(
         "--timeout",
@@ -80,6 +98,11 @@ def main() -> int:
         action="store_true",
         help="Print each strategy attempt to the terminal",
     )
+    p.add_argument(
+        "--include-html",
+        action="store_true",
+        help="Include raw HTML in JSONL output (can be large). Auto-enabled when --md-dir is set.",
+    )
     args = p.parse_args()
 
     engines = [e.strip() for e in args.browser_engines.split(",") if e.strip()]
@@ -99,6 +122,7 @@ def main() -> int:
         verbose=args.verbose,
     )
     store = JsonlStore(args.out)
+    include_html = bool(args.include_html or args.md_dir)
 
     if args.no_crawl:
         result = fetcher.get(args.url)
@@ -108,7 +132,7 @@ def main() -> int:
             md_path.parent.mkdir(parents=True, exist_ok=True)
             md_path.write_text(html_to_markdown(result.text), encoding="utf-8")
 
-        item = extract_page(result.text, result.url)
+        item = extract_page(result.text, result.url, include_html=include_html)
         item["fetch"] = {
             "final_url": result.url,
             "status_code": result.status_code,
@@ -124,21 +148,36 @@ def main() -> int:
         return 0
 
     pages = 0
+    md_dir: Path | None = Path(args.md_dir) if args.md_dir else None
+    if md_dir:
+        md_dir.mkdir(parents=True, exist_ok=True)
 
     def on_item(item: dict) -> None:
         nonlocal pages
         pages += 1
         store.write(item)
+        if md_dir and item.get("html"):
+            (md_dir / f"{pages:04d}.md").write_text(html_to_markdown(item["html"]), encoding="utf-8")
         print(f"[{pages}] {item.get('url')} ({len(item.get('links', []))} links)")
 
-    crawl(
-        seed_url=args.url,
-        fetch_func=fetcher.get,
-        extract_func=extract_page,
-        on_item=on_item,
-        max_pages=args.max_pages,
-        same_host_only=True,
-    )
+    if args.follow_next:
+        crawl_next(
+            seed_url=args.url,
+            fetch_func=fetcher.get,
+            extract_func=lambda html, url: extract_page(html, url, include_html=include_html),
+            on_item=on_item,
+            max_pages=args.max_pages,
+            same_host_only=True,
+        )
+    else:
+        crawl(
+            seed_url=args.url,
+            fetch_func=fetcher.get,
+            extract_func=lambda html, url: extract_page(html, url, include_html=include_html),
+            on_item=on_item,
+            max_pages=args.max_pages,
+            same_host_only=True,
+        )
 
     print(f"Done. Wrote {pages} pages to {args.out}")
     return 0

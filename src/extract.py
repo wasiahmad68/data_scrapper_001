@@ -4,7 +4,7 @@ from bs4 import BeautifulSoup
 from urllib.parse import urljoin
 
 
-def extract_page(html: str, base_url: str) -> dict:
+def extract_page(html: str, base_url: str, *, include_html: bool = False) -> dict:
     soup = BeautifulSoup(html, "lxml")
 
     title = soup.title.get_text(strip=True) if soup.title else None
@@ -29,9 +29,14 @@ def extract_page(html: str, base_url: str) -> dict:
         seen.add(u)
         unique_links.append(u)
 
-    return {
+    item = {
         "url": base_url,
         "title": title,
         "text": text,
         "links": unique_links,
     }
+
+    if include_html:
+        item["html"] = html
+
+    return item

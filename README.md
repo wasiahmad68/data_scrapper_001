@@ -28,6 +28,14 @@ It can also export the fetched HTML as **Markdown**.
 python -m pip install -r requirements.txt
 ```
 
+### Streamlit UI (optional)
+
+Run a simple web UI for the scraper:
+
+```powershell
+streamlit run streamlit_app.py
+```
+
 ### 2) Install Playwright browser (Chromium)
 
 ```powershell
@@ -62,6 +70,26 @@ python -m src.main "https://example.com" --no-crawl --out data/page.jsonl --md-o
 
 ```powershell
 python -m src.main "https://example.com" --max-pages 25 --out data/crawl.jsonl
+```
+
+### Crawl pagination only ("Next" pages)
+
+Follows the detected **Next** link (instead of crawling every on-site link):
+
+```powershell
+python -m src.main "https://www.sec.gov/newsroom/press-releases" --follow-next --max-pages 10 --out data/sec.jsonl
+```
+
+You can also use the alias `--limit-pages` (or `-n`) for quick testing:
+
+```powershell
+python -m src.main "https://www.sec.gov/newsroom/press-releases" --follow-next -n 3 --out data/sec.jsonl
+```
+
+Optionally also write per-page Markdown:
+
+```powershell
+python -m src.main "https://www.sec.gov/newsroom/press-releases" --follow-next --max-pages 10 --out data/sec.jsonl --md-dir data/sec-md
 ```
 
 ---
